@@ -10,7 +10,7 @@ Monitor lateral para GNOME Shell 46: compacto o expandido, anclado independiente
 
 ## Instalación rápida
 
-Compatible y probado con **Zorin OS 18.1, GNOME Shell 46 y Wayland**. Otras distribuciones con GNOME 46 requieren comprobar dependencias y sensores. KDE, Xfce, Windows y macOS requieren portar la interfaz; no se instalan con este script.
+Compatible con **GNOME Shell 46**. La extensión original se probó en Zorin OS 18.1 con Wayland, y la versión 5 se verificó en una sesión X11 aislada de GNOME 46. Otras distribuciones con GNOME 46 requieren comprobar dependencias y sensores. KDE, Xfce, Windows y macOS requieren portar la interfaz; no se instalan con este script.
 
 ```bash
 git clone https://github.com/Maxdesigna7x/resource-sidebar.git
@@ -30,9 +30,9 @@ bash install.sh
 
 Vuelve a iniciar sesión tras actualizar código. Para quitarlo: `bash uninstall.sh`.
 
-Creado y actualizado el 28 de octubre de 2026. Extensión propia de GNOME, inspirada en la referencia visual del usuario. El paquete contiene el código, instalador, desinstalador, pruebas y capturas. No depende de Mission Center ni de servicios web.
+Creado el 28 de octubre de 2026. Extensión propia de GNOME, inspirada en la referencia visual del usuario. El paquete contiene el código, instalador, desinstalador, pruebas y capturas. No depende de Mission Center ni de servicios web.
 
-## Instalación actual
+## Equipo de referencia
 
 Equipo: Zorin OS 18.1, GNOME Shell 46, Wayland, NVIDIA RTX 3060 de 12 GiB, Intel UHD 730, unos 31 GiB de RAM disponibles para Linux. Disco raíz en `nvme1n1p2`, dispositivo físico `nvme1n1`. Wi-Fi detectada automáticamente; sensores CPU `coretemp`.
 
@@ -44,13 +44,13 @@ La extensión se instala en:
 
 **Después de instalar o actualizar, guarda el trabajo, cierra sesión y vuelve a entrar.** En Wayland esto permite que GNOME cargue el nuevo JavaScript. Activar y desactivar una versión ya importada no garantiza que se recargue el código. El instalador no cierra la sesión automáticamente.
 
-## Uso de la versión 3.1
+## Uso de la versión 5
 
 El tamaño y el anclado son preferencias **independientes**. Solo la chincheta cambia el anclado; pulsar el cuerpo del panel cambia el tamaño.
 
 - **Oculto:** no hay pestaña, flecha ni icono. La zona de activación es una banda de 3 píxeles lógicos de ancho y 210 de alto junto al borde derecho, a partir del margen superior.
 - **Hover:** coloca el cursor en un punto de esa banda donde se vea el escritorio, sin una ventana delante de ese punto. Tras unos 180–260 ms se abre el último tamaño seleccionado. **Puede haber ventanas en cualquier otra parte del monitor.** Una ventana que tape solo parte de la banda bloquea únicamente los puntos cubiertos.
-- **Clic en el cuerpo:** cualquier parte del panel, salvo la chincheta, alterna entre compacto y grande. No fija ni suelta el panel y conserva el anclado actual.
+- **Clic en el cuerpo:** cualquier parte del panel, salvo la chincheta y el botón de CPU, alterna entre compacto y grande. No fija ni suelta el panel y conserva el anclado actual.
 - **Chincheta:** fija o suelta el tamaño actual. Se puede anclar tanto el compacto como el grande. Al cambiar de tamaño mientras está anclado, continúa anclado.
 - **Salir con el cursor:** si no está anclado ni abierto mediante teclado, se oculta tras 650 ms. Esto también se aplica al grande: expandirlo no lo ancla.
 - **Shift + Alt:** muestra u oculta el último tamaño seleccionado, desde el escritorio o cualquier aplicación, incluso a pantalla completa. Abierto mediante teclado permanece visible hasta volver a pulsar el atajo o modificar el anclado. El atajo **no cambia la preferencia de anclado**: si ocultas un panel anclado, la siguiente apertura sigue anclada.
@@ -72,7 +72,7 @@ Mediciones de los actores reales en GNOME 46, al 100 % de escala:
 
 El grande tiene un ancho mínimo de 156 px y se ajusta a la anchura real del texto si una lectura o unidad necesita más espacio, evitando recortar datos. No reserva la columna vacía de las versiones anteriores. Los valores se alinean a la izquierda, a **6 px** de la gráfica. Se han quitado el título «RECURSOS», el pie «En vivo · historial de 60 s» y la pestaña con flecha. El fondo es gris neutro con opacidad del 94 %, borde tenue, sombra suave y acentos desaturados; no se aplica un efecto de refracción o blur.
 
-Los tamaños se expresan en píxeles lógicos. Con escalado del escritorio o de texto las dimensiones físicas pueden variar. El panel parte del área útil del monitor principal, con margen superior de 18 px y derecho de 4 px, sin reservar espacio a las ventanas.
+Los tamaños se expresan en píxeles lógicos. Con escalado del escritorio o de texto las dimensiones físicas pueden variar. El panel parte del área útil del monitor principal, con margen superior de 42 px y derecho de 4 px, sin reservar espacio a las ventanas.
 
 ## Métricas
 
@@ -92,7 +92,25 @@ La lectura se actualiza aproximadamente cada segundo. Se mantiene un historial d
 
 El disco es el dispositivo físico que contiene `/`, incluida actividad de otras particiones del mismo dispositivo. Se resuelven particiones y capas LVM/device-mapper. Sistemas raíz especiales, ZFS o algunos Btrfs multidispositivo pueden necesitar adaptar la detección.
 
-Se prioriza NVIDIA mediante `nvidia-smi`, con alternativa AMD por sysfs. Las métricas de GPU Intel no están implementadas. No se instalan ni cambian controladores desde este paquete.
+En NVIDIA, el lector carga NVML una vez y consulta directamente el uso, la VRAM y la temperatura. Si NVML no está disponible o deja de devolver datos, prueba `nvidia-smi`. Para AMD mantiene la lectura por sysfs. Las métricas de GPU Intel no están implementadas. No se instalan ni cambian controladores desde este paquete.
+
+## Límite de frecuencia de CPU
+
+En el panel expandido, pulsa el icono de velocímetro de la fila CPU. El deslizador va de **50 a 100 %** y **Aplicar** solicita ese porcentaje de la frecuencia máxima de cada política CPUFreq. El menú muestra el límite configurado después de leerlo del sistema. El 100 % restaura el máximo reportado por cada política. El cambio se aplica durante la sesión del sistema y otros gestores de energía pueden ajustar el mismo límite. El porcentaje corresponde a la frecuencia, no al uso ni a la temperatura.
+
+Instala el asistente de CPU una vez en un equipo con CPUFreq y Polkit:
+
+```bash
+sudo bash cpu-control/install.sh
+```
+
+Esta modalidad muestra el diálogo de autorización de GNOME al aplicar. Para autorizar la operación sin contraseña desde la sesión local activa de tu usuario, instala con:
+
+```bash
+sudo bash cpu-control/install.sh --allow-user "$(id -un)"
+```
+
+La regla autoriza esa operación para las aplicaciones de la sesión del usuario indicado. El instalador normal de la extensión sigue funcionando con permisos de usuario. Para volver al diálogo, ejecuta el instalador del asistente sin opciones. Para retirar el asistente y su regla, ejecuta `sudo bash cpu-control/install.sh --remove`.
 
 ## Reinstalar después de formatear
 
@@ -104,7 +122,7 @@ bash install.sh
 
 Ejecuta como usuario normal, **sin sudo**, y vuelve a iniciar sesión.
 
-Dependencias: GNOME Shell 46, GJS, `/usr/bin/python3`, Python GObject (`python3-gi`), GLib/GSettings, `glib-compile-schemas` y `findmnt`. Para NVIDIA se requiere su controlador con `nvidia-smi`. Ya están disponibles en este Zorin.
+Dependencias: GNOME Shell 46, GJS, `/usr/bin/python3`, Python GObject (`python3-gi`), GLib/GSettings, `glib-compile-schemas` y `findmnt`. Para NVIDIA se requiere su controlador con `libnvidia-ml.so.1` o `nvidia-smi`. Ya están disponibles en este Zorin.
 
 El instalador comprueba GNOME 46, respalda una instalación previa en `~/.local/share/resource-sidebar/backups/`, copia los archivos y compila el esquema. Añade solo su UUID a la lista de extensiones habilitadas, conservando las demás. Respeta `XDG_DATA_HOME` si está definido. No usa systemd, autostart adicional ni permisos de administrador.
 
@@ -117,25 +135,27 @@ resource-sidebar/
 ├── install.sh
 ├── uninstall.sh
 ├── capturas/
-├── tests/test_collector.py
+├── cpu-control/
+├── tests/
 └── resource-sidebar@randy.local/
     ├── metadata.json
     ├── extension.js
+    ├── cpuMenu.js
     ├── stylesheet.css
     ├── collector.py
     ├── icons/*.svg
     └── schemas/
 ```
 
-La interfaz usa GJS, St, Clutter y Cairo. El único actor añadido al escritorio es la tarjeta. La zona de hover se detecta consultando el cursor y los rectángulos de las ventanas, sin crear otro actor. `Main.wm.addKeybinding` registra el atajo configurado en GSettings. Al deshabilitar se elimina el atajo, se desconectan señales y se liberan actores y temporizadores.
+La interfaz usa GJS, St, Clutter y Cairo. La tarjeta y su menú emergente se montan como actores independientes para conservar las dimensiones del panel. La zona de hover se detecta consultando el cursor y los rectángulos de las ventanas, sin crear otro actor. `Main.wm.addKeybinding` registra el atajo configurado en GSettings. Al deshabilitar se elimina el atajo, se desconectan señales y se liberan actores y temporizadores.
 
-Un único proceso Python hijo lee `/proc/stat`, `/proc/meminfo`, `/proc/diskstats`, rutas de red, `/sys/class/net` y `/sys/class/hwmon`. Detecta el disco con `findmnt`/sysfs y consulta NVIDIA una vez por muestra, con tiempo límite. Emite JSON por líneas que GJS consume de forma asíncrona. No envía datos a Internet ni guarda registros de actividad. Al desactivar se termina el lector; si falla mientras está activo, los valores pasan a «Sin datos» y se reintenta con espera creciente hasta 30 s.
+Un único proceso Python hijo lee `/proc/stat`, `/proc/meminfo`, `/proc/diskstats`, rutas de red, `/sys/class/net` y `/sys/class/hwmon`. Detecta el disco con `findmnt`/sysfs y consulta NVIDIA una vez por muestra mediante NVML y aplica un tiempo límite si usa el comando de respaldo. Emite JSON por líneas que GJS consume de forma asíncrona. No envía datos a Internet ni guarda registros de actividad. Al desactivar se termina el lector; si falla mientras está activo, los valores pasan a «Sin datos» y se reintenta con espera creciente hasta 30 s.
 
 ## Personalizar
 
 Edita la copia fuente, ejecuta `bash install.sh` y vuelve a iniciar sesión.
 
-- `extension.js`: `EXPANDED_MIN_WIDTH=156`, `COMPACT_WIDTH=44`, `EDGE_HEIGHT=210`; gráficas de 60 × 24 / 26 × 13; margen de 18/4; activación de 180 ms y ocultación de 650 ms. `METRICS` define etiquetas y colores. Los colores SVG correspondientes están en `icons/`.
+- `extension.js`: `EXPANDED_MIN_WIDTH=156`, `COMPACT_WIDTH=44`, `EDGE_HEIGHT=210`; gráficas de 60 × 24 / 26 × 13; margen de 42/4; activación de 180 ms y ocultación de 650 ms. `METRICS` define etiquetas y colores. Los colores SVG correspondientes están en `icons/`.
 - `stylesheet.css`: fondo gris, tipografía, espaciado y bordes. Las filas y la altura se calculan a partir de los tamaños reales del texto y las gráficas; el alto no se fuerza a un valor fijo que pudiera recortar contenido.
 - `collector.py`: fuentes de métricas, selección de disco/GPU e intervalo.
 - `schemas/`: preferencias independientes `pinned` (anclado) y `expanded` (tamaño), y atajo `toggle-sidebar`.

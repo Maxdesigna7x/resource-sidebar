@@ -28,7 +28,7 @@ if [[ -d "$sidebar_target" ]]; then
     echo "Copia de la versión anterior: $sidebar_backup"
 fi
 mkdir -p -- "$sidebar_target/icons" "$sidebar_target/schemas"
-cp -- "$sidebar_source/extension.js" "$sidebar_source/collector.py" "$sidebar_source/metadata.json" "$sidebar_source/stylesheet.css" "$sidebar_target/"
+cp -- "$sidebar_source/extension.js" "$sidebar_source/cpuMenu.js" "$sidebar_source/collector.py" "$sidebar_source/metadata.json" "$sidebar_source/stylesheet.css" "$sidebar_target/"
 cp -- "$sidebar_source/icons/"*.svg "$sidebar_target/icons/"
 cp -- "$sidebar_source/schemas/"*.xml "$sidebar_target/schemas/"
 glib-compile-schemas --strict "$sidebar_target/schemas"

@@ -24,3 +24,68 @@
 .rs-compact .rs-metric-top { padding-left: 5px; }
 .rs-compact .rs-metric-box { spacing: 2px; }
 .rs-edge { background-color: transparent; }
+.rs-cpu-button {
+    width: 27px;
+    height: 21px;
+    border-radius: 11px;
+    border: 1px solid rgba(255,255,255,0.11);
+    background-color: rgba(255,255,255,0.04);
+}
+.rs-cpu-button:hover, .rs-cpu-button:focus {
+    background-color: rgba(255,255,255,0.12);
+}
+.rs-cpu-menu {
+    color: #dedede;
+}
+.rs-cpu-menu .popup-menu-content {
+    background-color: rgba(29, 29, 30, 0.98);
+    border: 1px solid rgba(220,220,220,0.18);
+    border-radius: 12px;
+}
+.rs-cpu-menu .slider {
+    color: #dedede;
+    -barlevel-background-color: #414146;
+    -barlevel-active-background-color: #7988d2;
+}
+.rs-cpu-menu-content {
+    width: 260px;
+    spacing: 9px;
+}
+.rs-cpu-menu-title {
+    font-weight: bold;
+}
+.rs-cpu-menu-controls {
+    spacing: 8px;
+}
+.rs-cpu-percent {
+    min-width: 35px;
+    text-align: right;
+    font-weight: bold;
+}
+.rs-cpu-message {
+    font-size: 11px;
+}
+.rs-cpu-apply {
+    padding: 4px 14px;
+    color: #f5f5f5;
+    background-color: #4e5da4;
+}
+.rs-cpu-apply:hover, .rs-cpu-apply:focus {
+    background-color: #6472bd;
+}
+.rs-cpu-apply:insensitive {
+    color: #a9a9a9;
+    background-color: #323235;
+}
+.rs-cpu-menu-content StLabel {
+    color: #dedede;
+}
+.rs-cpu-menu-content .rs-cpu-message {
+    color: #b8bac4;
+}
+.rs-cpu-apply:insensitive StLabel {
+    color: #a9a9a9;
+}
+.rs-cpu-menu .popup-menu-item:hover, .rs-cpu-menu .popup-menu-item:focus {
+    background-color: transparent;
+}

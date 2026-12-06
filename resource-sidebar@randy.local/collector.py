@@ -1,8 +1,11 @@
 #!/usr/bin/python3
 """Read-only Linux telemetry. Emits one JSON object per second on stdout."""
 import argparse
+import ctypes
+from functools import lru_cache
 import glob
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -111,11 +114,100 @@ def network_counters(interface):
     return values if all(v is not None for v in values) else None
 
 
-def gpu_metrics():
-    if shutil.which('nvidia-smi'):
+class NvmlMemory(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_ulonglong) for name in ('total', 'free', 'used')]
+
+
+class NvmlMemoryV2(ctypes.Structure):
+    _fields_ = [('version', ctypes.c_uint)] + [
+        (name, ctypes.c_ulonglong) for name in ('total', 'reserved', 'free', 'used')
+    ]
+
+
+class NvmlUtilization(ctypes.Structure):
+    _fields_ = [('gpu', ctypes.c_uint), ('memory', ctypes.c_uint)]
+
+
+class NvidiaTelemetry:
+    def __init__(self, library):
+        self.device = ctypes.c_void_p()
+        for name, argument_types in {
+            'nvmlInit_v2': [],
+            'nvmlShutdown': [],
+            'nvmlDeviceGetHandleByIndex_v2': [ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)],
+            'nvmlDeviceGetName': [ctypes.c_void_p, ctypes.POINTER(ctypes.c_char), ctypes.c_uint],
+            'nvmlDeviceGetUtilizationRates': [ctypes.c_void_p, ctypes.POINTER(NvmlUtilization)],
+            'nvmlDeviceGetMemoryInfo': [ctypes.c_void_p, ctypes.POINTER(NvmlMemory)],
+            'nvmlDeviceGetTemperature': [ctypes.c_void_p, ctypes.c_uint, ctypes.POINTER(ctypes.c_uint)],
+        }.items():
+            function = getattr(library, name)
+            function.argtypes = argument_types
+            function.restype = ctypes.c_int
+        self.memory_v2 = getattr(library, 'nvmlDeviceGetMemoryInfo_v2', None)
+        if self.memory_v2 is not None:
+            self.memory_v2.argtypes = [ctypes.c_void_p, ctypes.POINTER(NvmlMemoryV2)]
+            self.memory_v2.restype = ctypes.c_int
+        if library.nvmlInit_v2() != 0:
+            raise OSError('NVML initialization failed')
+        try:
+            if library.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(self.device)) != 0:
+                raise OSError('NVML GPU unavailable')
+            name = ctypes.create_string_buffer(96)
+            self.name = (
+                name.value.decode(errors='replace')
+                if library.nvmlDeviceGetName(self.device, name, len(name)) == 0
+                else 'NVIDIA GPU'
+            )
+        except BaseException:
+            library.nvmlShutdown()
+            raise
+        self.library = library
+
+    def memory_mib(self):
+        if self.memory_v2 is not None:
+            version = ctypes.sizeof(NvmlMemoryV2) | (2 << 24)
+            memory = NvmlMemoryV2(version=version)
+            if self.memory_v2(self.device, ctypes.byref(memory)) == 0:
+                # This API reports reserved memory separately, like nvidia-smi.
+                return math.ceil(memory.used / 1048576), math.ceil(memory.total / 1048576)
+        memory = NvmlMemory()
+        if self.library.nvmlDeviceGetMemoryInfo(self.device, ctypes.byref(memory)) == 0:
+            return math.ceil(memory.used / 1048576), math.ceil(memory.total / 1048576)
+        return None, None
+
+    def sample(self):
+        utilization = NvmlUtilization()
+        temperature = ctypes.c_uint()
+        library = self.library
+        has_utilization = library.nvmlDeviceGetUtilizationRates(self.device, ctypes.byref(utilization)) == 0
+        used_mib, total_mib = self.memory_mib()
+        has_temperature = library.nvmlDeviceGetTemperature(self.device, 0, ctypes.byref(temperature)) == 0
+        if not (has_utilization or total_mib is not None or has_temperature):
+            return None
+        return dict(name=self.name, usage=utilization.gpu if has_utilization else None,
+                    used_mib=used_mib, total_mib=total_mib,
+                    temperature=temperature.value if has_temperature else None)
+
+
+@lru_cache(maxsize=1)
+def nvidia_telemetry():
+    try:
+        return NvidiaTelemetry(ctypes.CDLL('libnvidia-ml.so.1'))
+    except (OSError, AttributeError):
+        return None
+
+
+@lru_cache(maxsize=1)
+def nvidia_smi_path():
+    return shutil.which('nvidia-smi')
+
+
+def nvidia_smi_metrics():
+    executable = nvidia_smi_path()
+    if executable:
         try:
             result = subprocess.run([
-                'nvidia-smi', '--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu',
+                executable, '--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu',
                 '--format=csv,noheader,nounits'], capture_output=True, text=True, timeout=1.5, check=True)
             fields = [v.strip() for v in result.stdout.splitlines()[0].split(',')]
             def numeric(value):
@@ -127,6 +219,17 @@ def gpu_metrics():
                         used_mib=numeric(fields[2]), total_mib=numeric(fields[3]), temperature=numeric(fields[4]))
         except (OSError, subprocess.SubprocessError, IndexError):
             pass
+    return None
+
+
+def gpu_metrics():
+    nvidia = nvidia_telemetry()
+    metrics = nvidia.sample() if nvidia else None
+    if metrics is not None:
+        return metrics
+    metrics = nvidia_smi_metrics()
+    if metrics is not None:
+        return metrics
     for device in sorted(glob.glob('/sys/class/drm/card[0-9]*/device')):
         if not Path(f'{device}/gpu_busy_percent').exists():
             continue

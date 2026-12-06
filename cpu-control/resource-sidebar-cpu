@@ -1,0 +1,95 @@
+#!/usr/bin/python3 -I
+"""Set the maximum frequency for the Linux CPUFreq policies."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import sys
+
+
+CPUFREQ = Path('/sys/devices/system/cpu/cpufreq')
+LOCK = Path('/run/resource-sidebar-cpu.lock')
+
+
+def read_number(policy, name):
+    value = int((policy / name).read_text())
+    if value <= 0:
+        raise ValueError(f'Valor no válido en {policy.name}/{name}.')
+    return value
+
+
+def policies(root):
+    found = sorted(path for path in root.glob('policy[0-9]*') if path.name[6:].isdecimal())
+    if not found:
+        raise ValueError('Este equipo no expone políticas de frecuencia CPUFreq.')
+    return found
+
+
+def status(root):
+    limits = [(
+        read_number(policy, 'scaling_max_freq'),
+        read_number(policy, 'cpuinfo_max_freq'),
+    ) for policy in policies(root)]
+    percentages = [min(100, round(current * 100 / maximum)) for current, maximum in limits]
+    return dict(percent=max(percentages), mixed=len(set(percentages)) > 1,
+                min_khz=min(current for current, _ in limits),
+                max_khz=max(current for current, _ in limits))
+
+
+def write_limit(policy, frequency):
+    (policy / 'scaling_max_freq').write_text(f'{frequency}\n')
+
+
+def apply(root, percent):
+    if not 50 <= percent <= 100:
+        raise ValueError('El límite debe estar entre 50 y 100 %.')
+    changes = []
+    for policy in policies(root):
+        current = read_number(policy, 'scaling_max_freq')
+        minimum = read_number(policy, 'scaling_min_freq')
+        maximum = read_number(policy, 'cpuinfo_max_freq')
+        target = maximum * percent // 100
+        if target < minimum:
+            raise ValueError(f'{policy.name} tiene un mínimo de {minimum / 1000:g} MHz.')
+        if target != current:
+            changes.append((policy, current, target))
+
+    attempted = []
+    try:
+        for policy, current, target in changes:
+            attempted.append((policy, current))
+            write_limit(policy, target)
+        return status(root)
+    except (OSError, ValueError) as error:
+        failed = []
+        for policy, current in reversed(attempted):
+            try:
+                if read_number(policy, 'scaling_max_freq') != current:
+                    write_limit(policy, current)
+            except (OSError, ValueError):
+                failed.append(policy.name)
+        if failed:
+            raise OSError(f'No se pudo restaurar el límite anterior en {", ".join(failed)}.') from error
+        raise
+
+
+def main(args):
+    try:
+        if args == ['status']:
+            print(json.dumps(status(CPUFREQ)))
+            return 0
+        if len(args) != 2 or args[0] != 'apply' or args[1] not in map(str, range(50, 101)):
+            raise ValueError('Uso: resource-sidebar-cpu status | apply 50–100')
+        if os.geteuid() != 0:
+            raise PermissionError('Se requiere autorización de administrador.')
+        with LOCK.open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            print(json.dumps(apply(CPUFREQ, int(args[1]))))
+        return 0
+    except (OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -6,6 +6,7 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {CpuMenu} from './cpuMenu.js';
 
 const METRICS = [
     ['cpu', 'CPU', '#76a9d4'],
@@ -17,6 +18,7 @@ const METRICS = [
 const EXPANDED_MIN_WIDTH = 156;
 const COMPACT_WIDTH = 44;
 const EDGE_HEIGHT = 210;
+const TOP_OFFSET = 42;
 const valid = n => typeof n === 'number' && Number.isFinite(n);
 const percent = n => valid(n) ? `${Math.round(n)}%` : '—';
 const temperature = n => valid(n) ? `${Math.round(n)} °C` : '— °C';
@@ -52,6 +54,13 @@ export default class ResourceSidebar extends Extension {
         this._pin.connect('clicked', () => this._setPinned(!this._settings.get_boolean('pinned')));
         this._header.add_child(this._pin);
         this._card.add_child(this._header);
+        this._cpuMenu = new CpuMenu(this.path);
+        this._cpuMenu.menu.connect('open-state-changed', (_menu, open) => {
+            if (open)
+                this._cancelHide();
+            else if (this._active)
+                this._scheduleHide();
+        });
         for (const [key, title, color] of METRICS)
             this._makeRow(key, title, color);
         this._keyboardOpen = false;
@@ -65,10 +74,17 @@ export default class ResourceSidebar extends Extension {
             return Clutter.EVENT_PROPAGATE;
         });
         this._card.connect('button-release-event', (_actor, event) => {
+            if (event.get_button() !== 1)
+                return Clutter.EVENT_PROPAGATE;
             const [x, y] = event.get_coords();
-            const [pinX, pinY] = this._pin.get_transformed_position();
-            const onPin = x >= pinX && x < pinX + this._pin.width && y >= pinY && y < pinY + this._pin.height;
-            if (event.get_button() !== 1 || onPin)
+            const onControl = [this._pin, this._cpuMenu.button].some(control => {
+                if (!control.mapped)
+                    return false;
+                const [left, top] = control.get_transformed_position();
+                const [width, height] = control.get_transformed_size();
+                return x >= left && x < left + width && y >= top && y < top + height;
+            });
+            if (onControl)
                 return Clutter.EVENT_PROPAGATE;
             this._toggleSize();
             return Clutter.EVENT_STOP;
@@ -120,7 +136,16 @@ export default class ResourceSidebar extends Extension {
         bottom.add_child(values);
         box.add_child(top);
         box.add_child(bottom);
-        button.add_child(box);
+        if (key === 'cpu') {
+            // Stack the icon over existing space so it never adds a column to the row.
+            const overlay = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true});
+            box.y_align = Clutter.ActorAlign.FILL;
+            overlay.add_child(box);
+            overlay.add_child(this._cpuMenu.button);
+            button.add_child(overlay);
+        } else {
+            button.add_child(box);
+        }
         this._card.add_child(button);
         const row = {button, symbol, label, graph, values, primary, secondary, history: [], color};
         graph.connect('repaint', () => this._draw(row, key));
@@ -204,6 +229,9 @@ export default class ResourceSidebar extends Extension {
     _show(state) {
         this._state = state;
         const expanded = state === 'expanded';
+        this._cpuMenu.button.visible = expanded;
+        if (!expanded)
+            this._cpuMenu.close();
         this._card.visible = state !== 'hidden';
         this._card.set_style_class_name(`rs-card ${expanded ? 'rs-expanded' : 'rs-compact'}`);
         this._card.set_width(expanded ? this._expandedWidth : COMPACT_WIDTH * this._scale);
@@ -227,9 +255,9 @@ export default class ResourceSidebar extends Extension {
         const s = this._scale;
         const width = this._state === 'expanded' ? this._expandedWidth : COMPACT_WIDTH * s;
         const right = area.x + area.width;
-        const top = area.y + 18 * s;
+        const top = area.y + TOP_OFFSET * s;
         this._card.set_position(right - width - 4 * s, top);
-        this._edgeBand = {x: right - 3 * s, y: top, width: 3 * s, height: Math.min(EDGE_HEIGHT * s, area.height - 18 * s)};
+        this._edgeBand = {x: right - 3 * s, y: top, width: 3 * s, height: Math.min(EDGE_HEIGHT * s, area.height - TOP_OFFSET * s)};
     }
 
     _desktopAvailable(x, y) {
@@ -307,7 +335,7 @@ export default class ResourceSidebar extends Extension {
     _cancelHide() { this._removeSource(this._hideSource); this._hideSource = 0; }
     _scheduleHide() {
         this._cancelHide();
-        if (this._settings.get_boolean('pinned') || this._keyboardOpen) return;
+        if (this._settings.get_boolean('pinned') || this._keyboardOpen || this._cpuMenu.isOpen) return;
         this._hideSource = this._later(650, () => {
             this._hideSource = 0;
             if (!(this._card.visible && this._card.has_pointer) && !this._pointerOnFreeEdge())
@@ -397,6 +425,8 @@ export default class ResourceSidebar extends Extension {
         if (this._monitorSignal) Main.layoutManager.disconnect(this._monitorSignal);
         if (this._workAreaSignal) global.display.disconnect(this._workAreaSignal);
         if (this._scaleSignal) St.ThemeContext.get_for_stage(global.stage).disconnect(this._scaleSignal);
+        this._cpuMenu?.destroy();
+        this._cpuMenu = null;
         this._card?.destroy();
         this._rows?.clear();
         this._settings = null;

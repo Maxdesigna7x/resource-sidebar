@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>Resource Sidebar</vendor>
+  <action id="local.resource-sidebar.cpu.set-limit">
+    <description>Cambiar el límite de frecuencia de CPU</description>
+    <message>Autoriza a Resource Sidebar a cambiar el límite de frecuencia de CPU.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/resource-sidebar-cpu</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">apply</annotate>
+  </action>
+</policyconfig>

@@ -44,7 +44,7 @@ export default class ResourceSidebar extends Extension {
         this._edgeHovered = false;
         this._hoverSuppressed = false;
         this._failures = 0;
-        this._card = new St.BoxLayout({vertical: true, style_class: 'rs-card', reactive: true,
+        this._card = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'rs-card', reactive: true,
             accessible_name: 'Monitor de recursos'});
         this._header = new St.BoxLayout({style_class: 'rs-header'});
         this._pin = new St.Button({style_class: 'rs-pin', can_focus: true,
@@ -115,18 +115,24 @@ export default class ResourceSidebar extends Extension {
     }
 
     _makeRow(key, title, color) {
-        const button = new St.BoxLayout({vertical: true, style_class: 'rs-metric',
+        const button = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'rs-metric',
             accessible_name: `${title}: mostrar detalles`});
-        const box = new St.BoxLayout({vertical: true, style_class: 'rs-metric-box', x_expand: true, x_align: Clutter.ActorAlign.FILL});
+        const box = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'rs-metric-box', x_expand: true, x_align: Clutter.ActorAlign.FILL});
         const top = new St.BoxLayout({style_class: 'rs-metric-top'});
         const symbol = new St.Icon({gicon: Gio.icon_new_for_string(`${this.path}/icons/${key}.svg`), icon_size: 16});
         const label = new St.Label({text: title, style_class: 'rs-metric-title',
             y_align: Clutter.ActorAlign.CENTER});
-        top.add_child(symbol);
-        top.add_child(label);
+        const heading = key === 'cpu' ? new St.BoxLayout({style_class: 'rs-metric-top rs-cpu-heading',
+            y_align: Clutter.ActorAlign.CENTER}) : top;
+        heading.add_child(symbol);
+        heading.add_child(label);
+        if (key === 'cpu') {
+            top.add_child(heading);
+            top.add_child(this._cpuMenu.button);
+        }
         const bottom = new St.BoxLayout({style_class: 'rs-metric-bottom'});
         const graph = new St.DrawingArea({style_class: 'rs-graph', y_align: Clutter.ActorAlign.CENTER});
-        const values = new St.BoxLayout({vertical: true, x_expand: true,
+        const values = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true,
             x_align: Clutter.ActorAlign.START, y_align: Clutter.ActorAlign.CENTER});
         const primary = new St.Label({text: '—', style_class: 'rs-value', x_align: Clutter.ActorAlign.START});
         const secondary = new St.Label({text: '—', style_class: 'rs-secondary', x_align: Clutter.ActorAlign.START});
@@ -136,16 +142,7 @@ export default class ResourceSidebar extends Extension {
         bottom.add_child(values);
         box.add_child(top);
         box.add_child(bottom);
-        if (key === 'cpu') {
-            // Stack the icon over existing space so it never adds a column to the row.
-            const overlay = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true});
-            box.y_align = Clutter.ActorAlign.FILL;
-            overlay.add_child(box);
-            overlay.add_child(this._cpuMenu.button);
-            button.add_child(overlay);
-        } else {
-            button.add_child(box);
-        }
+        button.add_child(box);
         this._card.add_child(button);
         const row = {button, symbol, label, graph, values, primary, secondary, history: [], color};
         graph.connect('repaint', () => this._draw(row, key));
@@ -389,8 +386,11 @@ export default class ResourceSidebar extends Extension {
     }
     _update(data) {
         const c = data.cpu, m = data.memory, d = data.disk, n = data.network, g = data.gpu;
+        const cpuUsage = valid(c.frequency_ghz)
+            ? `${percent(c.usage)} / ${c.frequency_ghz.toFixed(1)} GHz`
+            : percent(c.usage);
         const entries = {
-            cpu: [percent(c.usage), temperature(c.temperature), [c.usage]],
+            cpu: [cpuUsage, temperature(c.temperature), [c.usage]],
             memory: [`${gib(m.used)} / ${gib(m.total)} GiB`, percent(m.usage), [m.usage]],
             disk: [`R  ${rate(d.read)}`, `W  ${rate(d.write)}`, [d.read, d.write]],
             network: [`↑  ${rate(n.up)}`, `↓  ${rate(n.down)}`, [n.down, n.up]],

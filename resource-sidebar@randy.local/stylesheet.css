@@ -24,10 +24,12 @@
 .rs-compact .rs-metric-top { padding-left: 5px; }
 .rs-compact .rs-metric-box { spacing: 2px; }
 .rs-edge { background-color: transparent; }
+.rs-expanded .rs-cpu-heading { width: 60px; }
+.rs-compact .rs-cpu-heading { padding-left: 0; }
 .rs-cpu-button {
-    width: 27px;
-    height: 21px;
-    border-radius: 11px;
+    width: 21px;
+    height: 16px;
+    border-radius: 9px;
     border: 1px solid rgba(255,255,255,0.11);
     background-color: rgba(255,255,255,0.04);
 }

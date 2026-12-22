@@ -13,8 +13,8 @@ export class CpuMenu {
     constructor(path) {
         this._cancellable = new Gio.Cancellable();
         this.button = new St.Button({
-            style_class: 'rs-cpu-button', can_focus: true, x_expand: true, y_expand: true,
-            x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.END,
+            style_class: 'rs-cpu-button', can_focus: true,
+            x_align: Clutter.ActorAlign.START, y_align: Clutter.ActorAlign.CENTER,
             accessible_name: 'Límite de frecuencia de CPU',
             child: new St.Icon({gicon: Gio.icon_new_for_string(`${path}/icons/cpu-limit.svg`), icon_size: 16}),
         });
@@ -26,7 +26,7 @@ export class CpuMenu {
         this._manager.addMenu(this.menu);
 
         const item = new PopupMenu.PopupBaseMenuItem({can_focus: false, activate: false, hover: false});
-        const content = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'rs-cpu-menu-content'});
+        const content = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true, style_class: 'rs-cpu-menu-content'});
         content.add_child(new St.Label({text: 'Límite de frecuencia de CPU', style_class: 'rs-cpu-menu-title'}));
         const controls = new St.BoxLayout({style_class: 'rs-cpu-menu-controls'});
         controls.add_child(new St.Label({text: '50%', y_align: Clutter.ActorAlign.CENTER}));

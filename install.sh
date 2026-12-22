@@ -16,11 +16,21 @@ for sidebar_command in gnome-shell gsettings glib-compile-schemas /usr/bin/pytho
     fi
 done
 sidebar_version="$(gnome-shell --version | /usr/bin/python3 -c 'import re,sys; print(re.search(r"\d+", sys.stdin.read()).group())')"
-if [[ "$sidebar_version" != 46 ]]; then
-    echo "Esta versión está validada para GNOME 46. Encontrado: GNOME $sidebar_version." >&2
-    echo 'Consulta README.md para adaptar o portar la extensión.' >&2
-    exit 1
-fi
+sidebar_root="$(dirname "$sidebar_source")"
+case "$sidebar_version" in
+    46) sidebar_ui="$sidebar_root/compat/gnome46" ;;
+    51)
+        sidebar_ui="$sidebar_source"
+        for tool in cargo rustc findmnt timeout; do
+            command -v "$tool" >/dev/null || { echo "Falta $tool" >&2; exit 1; }
+        done
+        # Build before touching the active installation.
+        build_dir="$(mktemp -d)"
+        trap 'rm -rf -- "$build_dir"' EXIT
+        cargo build --release --locked --manifest-path "$sidebar_root/monitor/Cargo.toml" --target-dir "$build_dir"
+        ;;
+    *) echo "GNOME $sidebar_version no está soportado. Usa GNOME 46 o 51." >&2; exit 1 ;;
+esac
 if [[ -d "$sidebar_target" ]]; then
     mkdir -p "$sidebar_data/resource-sidebar/backups"
     sidebar_backup="$sidebar_data/resource-sidebar/backups/$(date +%Y%m%d-%H%M%S)-$$"
@@ -28,7 +38,11 @@ if [[ -d "$sidebar_target" ]]; then
     echo "Copia de la versión anterior: $sidebar_backup"
 fi
 mkdir -p -- "$sidebar_target/icons" "$sidebar_target/schemas"
-cp -- "$sidebar_source/extension.js" "$sidebar_source/cpuMenu.js" "$sidebar_source/collector.py" "$sidebar_source/metadata.json" "$sidebar_source/stylesheet.css" "$sidebar_target/"
+if [[ "$sidebar_version" == 51 ]]; then
+    install -m755 "$build_dir/release/randy-monitor" "$sidebar_target/randy-monitor.new"
+    mv -f -- "$sidebar_target/randy-monitor.new" "$sidebar_target/randy-monitor"
+fi
+cp -- "$sidebar_ui"/{extension.js,cpuMenu.js,collector.py,metadata.json,stylesheet.css} "$sidebar_target/"
 cp -- "$sidebar_source/icons/"*.svg "$sidebar_target/icons/"
 cp -- "$sidebar_source/schemas/"*.xml "$sidebar_target/schemas/"
 glib-compile-schemas --strict "$sidebar_target/schemas"

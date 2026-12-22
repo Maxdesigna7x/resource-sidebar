@@ -1,0 +1,13 @@
+[package]
+name = "randy-monitor"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+serde_json="1"
+libloading="0.8"
+glob="0.3"
+
+[profile.release]
+strip=true
+lto="thin"

@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 schemas/gschemas.compiled
 **/gschemas.compiled
+
+/monitor/target/
+/resource-sidebar@randy.local/randy-monitor

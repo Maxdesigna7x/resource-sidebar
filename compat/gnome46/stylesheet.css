@@ -1,0 +1,91 @@
+.rs-card {
+    background-color: rgba(29, 29, 30, 0.94);
+    border: 1px solid rgba(220,220,220,0.15);
+    border-radius: 12px;
+    box-shadow: 0 3px 14px 0 rgba(0,0,0,0.22);
+    color: #dedede;
+    font-family: Cantarell, sans-serif;
+    padding-bottom: 3px;
+}
+.rs-header { padding: 3px 7px 0; }
+.rs-pin { border-radius: 4px; min-width: 16px; min-height: 16px; padding: 0; }
+.rs-pin:hover, .rs-pin:focus { background-color: rgba(255,255,255,0.07); }
+.rs-metric { padding: 4px 10px 5px; border-bottom: 1px solid rgba(220,220,220,0.06); text-align: left; }
+.rs-metric:last-child { border-bottom-width: 0; }
+.rs-metric:hover, .rs-metric:focus { background-color: rgba(255,255,255,0.025); }
+.rs-metric-box { spacing: 2px; }
+.rs-metric-top { spacing: 6px; }
+.rs-metric-title { font-size: 11px; font-weight: 600; }
+.rs-metric-bottom { spacing: 6px; }
+.rs-value { font-size: 11px; font-weight: 500; text-align: left; }
+.rs-secondary { font-size: 10px; color: #a9a9a9; padding-top: 0; text-align: left; }
+.rs-compact .rs-header { padding: 3px 0 0; }
+.rs-compact .rs-metric { padding: 3px 8px; }
+.rs-compact .rs-metric-top { padding-left: 5px; }
+.rs-compact .rs-metric-box { spacing: 2px; }
+.rs-edge { background-color: transparent; }
+.rs-cpu-button {
+    width: 27px;
+    height: 21px;
+    border-radius: 11px;
+    border: 1px solid rgba(255,255,255,0.11);
+    background-color: rgba(255,255,255,0.04);
+}
+.rs-cpu-button:hover, .rs-cpu-button:focus {
+    background-color: rgba(255,255,255,0.12);
+}
+.rs-cpu-menu {
+    color: #dedede;
+}
+.rs-cpu-menu .popup-menu-content {
+    background-color: rgba(29, 29, 30, 0.98);
+    border: 1px solid rgba(220,220,220,0.18);
+    border-radius: 12px;
+}
+.rs-cpu-menu .slider {
+    color: #dedede;
+    -barlevel-background-color: #414146;
+    -barlevel-active-background-color: #7988d2;
+}
+.rs-cpu-menu-content {
+    width: 260px;
+    spacing: 9px;
+}
+.rs-cpu-menu-title {
+    font-weight: bold;
+}
+.rs-cpu-menu-controls {
+    spacing: 8px;
+}
+.rs-cpu-percent {
+    min-width: 35px;
+    text-align: right;
+    font-weight: bold;
+}
+.rs-cpu-message {
+    font-size: 11px;
+}
+.rs-cpu-apply {
+    padding: 4px 14px;
+    color: #f5f5f5;
+    background-color: #4e5da4;
+}
+.rs-cpu-apply:hover, .rs-cpu-apply:focus {
+    background-color: #6472bd;
+}
+.rs-cpu-apply:insensitive {
+    color: #a9a9a9;
+    background-color: #323235;
+}
+.rs-cpu-menu-content StLabel {
+    color: #dedede;
+}
+.rs-cpu-menu-content .rs-cpu-message {
+    color: #b8bac4;
+}
+.rs-cpu-apply:insensitive StLabel {
+    color: #a9a9a9;
+}
+.rs-cpu-menu .popup-menu-item:hover, .rs-cpu-menu .popup-menu-item:focus {
+    background-color: transparent;
+}

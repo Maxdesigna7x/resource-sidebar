@@ -1,6 +1,6 @@
 # Resource Sidebar
 
-Monitor lateral para GNOME Shell 46: compacto o expandido, anclado independiente, hover sobre el escritorio visible y atajo **Shift + Alt izquierdo**.
+Monitor lateral para GNOME Shell 51 y 46 con modo compacto o expandido, anclado independiente, hover sobre el escritorio visible y atajo **Shift + Alt izquierdo**.
 
 ## Vista previa
 
@@ -10,7 +10,11 @@ Monitor lateral para GNOME Shell 46: compacto o expandido, anclado independiente
 
 ## Instalación rápida
 
-Compatible con **GNOME Shell 46**. La extensión original se probó en Zorin OS 18.1 con Wayland, y la versión 5 se verificó en una sesión X11 aislada de GNOME 46. Otras distribuciones con GNOME 46 requieren comprobar dependencias y sensores. KDE, Xfce, Windows y macOS requieren portar la interfaz; no se instalan con este script.
+En **GNOME Shell 51**, el instalador compila Randy Monitor con Rust y Cargo. Instala ambos antes de ejecutar el script. La interfaz conserva su diseño en GJS. En **GNOME Shell 46**, el instalador conserva la interfaz y el lector Python de la versión anterior en `compat/gnome46`.
+
+[Mission Center Randy](https://github.com/Maxdesigna7x/Mission-Center-Randy) puede precargar las gráficas de CPU, RAM y GPU desde las últimas 60 muestras de la barra. Esta integración es opcional y funciona localmente. El archivo de sesión `$XDG_RUNTIME_DIR/randy-monitor-v1.json` se actualiza cada segundo con permisos 0600.
+
+La extensión original se probó en Zorin OS 18.1 con Wayland, y la versión 5 se verificó en una sesión X11 aislada de GNOME 46. En otras distribuciones conviene verificar los sensores. KDE, Xfce, Windows y macOS requieren portar la interfaz; no se instalan con este script.
 
 ```bash
 git clone https://github.com/Maxdesigna7x/resource-sidebar.git
@@ -122,9 +126,9 @@ bash install.sh
 
 Ejecuta como usuario normal, **sin sudo**, y vuelve a iniciar sesión.
 
-Dependencias: GNOME Shell 46, GJS, `/usr/bin/python3`, Python GObject (`python3-gi`), GLib/GSettings, `glib-compile-schemas` y `findmnt`. Para NVIDIA se requiere su controlador con `libnvidia-ml.so.1` o `nvidia-smi`. Ya están disponibles en este Zorin.
+Dependencias: GNOME Shell 46 o 51, GJS, `/usr/bin/python3`, Python GObject (`python3-gi`), GLib/GSettings, `glib-compile-schemas` y `findmnt`. Para NVIDIA se requiere su controlador con `libnvidia-ml.so.1` o `nvidia-smi`. En GNOME 51 también se requieren Rust, Cargo y GNU timeout.
 
-El instalador comprueba GNOME 46, respalda una instalación previa en `~/.local/share/resource-sidebar/backups/`, copia los archivos y compila el esquema. Añade solo su UUID a la lista de extensiones habilitadas, conservando las demás. Respeta `XDG_DATA_HOME` si está definido. No usa systemd, autostart adicional ni permisos de administrador.
+El instalador detecta la versión de GNOME, respalda una instalación previa en `~/.local/share/resource-sidebar/backups/`, copia los archivos y compila el esquema. Añade solo su UUID a la lista de extensiones habilitadas, conservando las demás. Respeta `XDG_DATA_HOME` si está definido. No usa systemd, autostart adicional ni permisos de administrador.
 
 ## Archivos y arquitectura
 
@@ -136,6 +140,8 @@ resource-sidebar/
 ├── uninstall.sh
 ├── capturas/
 ├── cpu-control/
+├── monitor/  (Rust)
+├── compat/gnome46/
 ├── tests/
 └── resource-sidebar@randy.local/
     ├── metadata.json
@@ -149,7 +155,7 @@ resource-sidebar/
 
 La interfaz usa GJS, St, Clutter y Cairo. La tarjeta y su menú emergente se montan como actores independientes para conservar las dimensiones del panel. La zona de hover se detecta consultando el cursor y los rectángulos de las ventanas, sin crear otro actor. `Main.wm.addKeybinding` registra el atajo configurado en GSettings. Al deshabilitar se elimina el atajo, se desconectan señales y se liberan actores y temporizadores.
 
-Un único proceso Python hijo lee `/proc/stat`, `/proc/meminfo`, `/proc/diskstats`, rutas de red, `/sys/class/net` y `/sys/class/hwmon`. Detecta el disco con `findmnt`/sysfs y consulta NVIDIA una vez por muestra mediante NVML y aplica un tiempo límite si usa el comando de respaldo. Emite JSON por líneas que GJS consume de forma asíncrona. No envía datos a Internet ni guarda registros de actividad. Al desactivar se termina el lector; si falla mientras está activo, los valores pasan a «Sin datos» y se reintenta con espera creciente hasta 30 s.
+En GNOME 51, `collector.py` sustituye su proceso por el ejecutable Rust mediante `execv`. En GNOME 46 se mantiene el proceso Python. El recolector lee `/proc/stat`, `/proc/meminfo`, `/proc/diskstats`, rutas de red, `/sys/class/net` y `/sys/class/hwmon`. Detecta el disco con `findmnt`/sysfs y consulta NVIDIA una vez por muestra mediante NVML y aplica un tiempo límite si usa el comando de respaldo. Emite JSON por líneas que GJS consume de forma asíncrona. Las métricas permanecen en el equipo. Al desactivar se termina el lector; si falla mientras está activo, los valores pasan a «Sin datos» y se reintenta con espera creciente hasta 30 s.
 
 ## Personalizar
 
@@ -157,7 +163,7 @@ Edita la copia fuente, ejecuta `bash install.sh` y vuelve a iniciar sesión.
 
 - `extension.js`: `EXPANDED_MIN_WIDTH=156`, `COMPACT_WIDTH=44`, `EDGE_HEIGHT=210`; gráficas de 60 × 24 / 26 × 13; margen de 42/4; activación de 180 ms y ocultación de 650 ms. `METRICS` define etiquetas y colores. Los colores SVG correspondientes están en `icons/`.
 - `stylesheet.css`: fondo gris, tipografía, espaciado y bordes. Las filas y la altura se calculan a partir de los tamaños reales del texto y las gráficas; el alto no se fuerza a un valor fijo que pudiera recortar contenido.
-- `collector.py`: fuentes de métricas, selección de disco/GPU e intervalo.
+- `monitor/src/` contiene las lecturas y el intervalo de GNOME 51. El lector anterior sigue en `compat/gnome46/collector.py`.
 - `schemas/`: preferencias independientes `pinned` (anclado) y `expanded` (tamaño), y atajo `toggle-sidebar`.
 
 Cambiar el atajo una vez instalado:
@@ -182,7 +188,8 @@ La desinstalación conserva el paquete original, respaldos y preferencias. No mo
 ```bash
 gnome-extensions info resource-sidebar@randy.local
 journalctl --user -b -o cat | rg 'resource-sidebar|Resource Sidebar'
-/usr/bin/python3 resource-sidebar@randy.local/collector.py --samples 3
+cargo test --locked --manifest-path monitor/Cargo.toml
+cargo run --release --locked --manifest-path monitor/Cargo.toml -- --samples 3
 /usr/bin/python3 -m unittest discover -s tests -v
 nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv
 ```

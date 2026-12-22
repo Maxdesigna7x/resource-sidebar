@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
-spec = importlib.util.spec_from_file_location('collector', Path(__file__).resolve().parents[1] / 'resource-sidebar@randy.local' / 'collector.py')
+spec = importlib.util.spec_from_file_location('collector', Path(__file__).resolve().parents[1] / 'compat' / 'gnome46' / 'collector.py')
 collector = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(collector)
 

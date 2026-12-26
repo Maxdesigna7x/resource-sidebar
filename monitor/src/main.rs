@@ -247,7 +247,7 @@ impl Snapshot {
 fn frame(
     dev: &BTreeSet<String>,
     s: &Sensors,
-    g: &Option<gpu::Nvidia>,
+    g: &mut gpu::Sampler,
     now: &Snapshot,
     prev: Option<&Snapshot>,
 ) -> (Value, Value) {
@@ -279,8 +279,15 @@ fn frame(
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs_f64();
-    let gpu = gpu::sample(g);
-    let history = json!({"time":time,"cpu":cpus,"memory":[total,used,committed,dirty],"gpu":gpu["usage"],"name":gpu["name"]});
+    let sample = g.sample();
+    let gpu = json!({
+        "identity":sample.identity, "name":sample.name, "integrated":sample.integrated,
+        "usage":sample.usage, "temperature":sample.temperature,
+        "used_mib":sample.used_mib, "total_mib":sample.total_mib,
+        "frequency_mhz":sample.core, "memory_mhz":sample.vram,
+        "max_memory_mhz":sample.max_vram,"power_mw":sample.power,"limit_mw":sample.limit
+    });
+    let history = json!({"time":time,"cpu":cpus,"memory":[total,used,committed,dirty],"gpu":gpu["usage"],"name":gpu["name"],"gpu_id":gpu["identity"]});
     (
         json!({"timestamp":time,"cpu":{"usage":usage,"temperature":s.temperature(),"frequency_ghz":s.freq()},
  "memory":{"total":total,"used":used,"usage":100.*used as f64/total.max(1) as f64},
@@ -329,9 +336,9 @@ fn main() {
         .map(PathBuf::from)
         .filter(|p| share && p.is_absolute());
     let dev = root_disks();
-    let gpu = gpu::Nvidia::open();
+    let mut gpu = gpu::Sampler::default();
     let mut sensors = Sensors::scan();
-    let mut history = VecDeque::with_capacity(60);
+    let mut history: VecDeque<Value> = VecDeque::with_capacity(60);
     let mut prev = None;
     let mut out = io::stdout().lock();
     for index in 1u64.. {
@@ -340,11 +347,19 @@ fn main() {
             sensors = Sensors::scan()
         }
         let snapshot = Snapshot::new(&dev);
-        let (data, point) = frame(&dev, &sensors, &gpu, &snapshot, prev.as_ref());
+        let (data, point) = frame(&dev, &sensors, &mut gpu, &snapshot, prev.as_ref());
         if writeln!(out, "{data}").and_then(|_| out.flush()).is_err() {
             break;
         }
         if let Some(dir) = dir.as_ref() {
+            if history
+                .back()
+                .is_some_and(|v| v["gpu_id"] != point["gpu_id"])
+            {
+                for old in &mut history {
+                    old["gpu"] = Value::Null;
+                }
+            }
             if history.len() >= 60 {
                 history.pop_front();
             }

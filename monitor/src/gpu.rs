@@ -1,8 +1,28 @@
+mod amd;
+mod display;
+mod intel;
 use super::{command, files, number};
 use libloading::Library;
-use serde_json::{json, Value};
 use std::ffi::{c_char, c_void};
+
 type Device = *mut c_void;
+
+#[derive(Clone, Default)]
+pub struct GpuSample {
+    pub identity: String,
+    pub integrated: bool,
+    pub name: String,
+    pub usage: Option<f64>,
+    pub temperature: Option<f64>,
+    pub used_mib: Option<u64>,
+    pub total_mib: Option<u64>,
+    pub core: Option<f64>,
+    pub vram: Option<f64>,
+    pub max_vram: Option<f64>,
+    pub power: Option<f64>,
+    pub limit: Option<f64>,
+}
+
 #[repr(C)]
 #[derive(Default)]
 struct Mem {
@@ -23,9 +43,11 @@ type Handle = unsafe extern "C" fn(u32, *mut Device) -> i32;
 type Init = unsafe extern "C" fn() -> i32;
 type Name = unsafe extern "C" fn(Device, *mut c_char, u32) -> i32;
 type Temp = unsafe extern "C" fn(Device, u32, *mut u32) -> i32;
+type Power = unsafe extern "C" fn(Device, *mut u32) -> i32;
 type Util = unsafe extern "C" fn(Device, *mut [u32; 2]) -> i32;
 type Memory = unsafe extern "C" fn(Device, *mut Mem) -> i32;
 type Memory2 = unsafe extern "C" fn(Device, *mut Mem2) -> i32;
+
 pub struct Nvidia {
     _lib: Library,
     device: Device,
@@ -34,6 +56,10 @@ pub struct Nvidia {
     util: Util,
     mem: Memory,
     mem2: Option<Memory2>,
+    clock_info: Option<Temp>,
+    power_usage: Option<Power>,
+    max_vram: Option<f64>,
+    limit: Option<f64>,
     shutdown: Init,
 }
 impl Drop for Nvidia {
@@ -44,13 +70,16 @@ impl Drop for Nvidia {
     }
 }
 impl Nvidia {
-    pub fn open() -> Option<Self> {
+    fn open(bus: &str) -> Option<Self> {
         // NVML's C ABI. Function pointers remain valid while _lib is held.
         unsafe {
             let lib = Library::new("libnvidia-ml.so.1").ok()?;
             let init = *lib.get::<Init>(b"nvmlInit_v2").ok()?;
             let shutdown = *lib.get::<Init>(b"nvmlShutdown").ok()?;
-            let handle = *lib.get::<Handle>(b"nvmlDeviceGetHandleByIndex_v2").ok()?;
+            type ByBus = unsafe extern "C" fn(*const c_char, *mut Device) -> i32;
+            let slot = std::ffi::CString::new(bus).ok()?;
+            let by_bus = lib.get::<ByBus>(b"nvmlDeviceGetHandleByPciBusId_v2").ok();
+            let handle = lib.get::<Handle>(b"nvmlDeviceGetHandleByIndex_v2").ok();
             let name_fn = *lib.get::<Name>(b"nvmlDeviceGetName").ok()?;
             let temp = *lib.get::<Temp>(b"nvmlDeviceGetTemperature").ok()?;
             let util = *lib.get::<Util>(b"nvmlDeviceGetUtilizationRates").ok()?;
@@ -59,11 +88,29 @@ impl Nvidia {
                 .get::<Memory2>(b"nvmlDeviceGetMemoryInfo_v2")
                 .ok()
                 .map(|s| *s);
+            let clock_info = lib.get::<Temp>(b"nvmlDeviceGetClockInfo").ok().map(|s| *s);
+            let max_clock_info = lib
+                .get::<Temp>(b"nvmlDeviceGetMaxClockInfo")
+                .ok()
+                .map(|s| *s);
+            let power_usage = lib
+                .get::<Power>(b"nvmlDeviceGetPowerUsage")
+                .ok()
+                .map(|s| *s);
+            let power_limit = lib
+                .get::<Power>(b"nvmlDeviceGetPowerManagementLimit")
+                .ok()
+                .map(|s| *s);
             let mut device = std::ptr::null_mut();
             if init() != 0 {
                 return None;
             }
-            if handle(0, &mut device) != 0 || device.is_null() {
+            let found = if bus.is_empty() {
+                handle.is_some_and(|f| f(0, &mut device) == 0)
+            } else {
+                by_bus.is_some_and(|f| f(slot.as_ptr(), &mut device) == 0)
+            };
+            if !found || device.is_null() {
                 shutdown();
                 return None;
             }
@@ -73,6 +120,14 @@ impl Nvidia {
             } else {
                 "NVIDIA GPU".into()
             };
+            let max_vram = max_clock_info.and_then(|f| {
+                let mut v = 0;
+                (f(device, 2, &mut v) == 0).then_some(v as f64)
+            });
+            let limit = power_limit.and_then(|f| {
+                let mut v = 0;
+                (f(device, &mut v) == 0).then_some(v as f64)
+            });
             Some(Self {
                 _lib: lib,
                 device,
@@ -81,11 +136,15 @@ impl Nvidia {
                 util,
                 mem,
                 mem2,
+                clock_info,
+                power_usage,
+                max_vram,
+                limit,
                 shutdown,
             })
         }
     }
-    fn sample(&self) -> Option<Value> {
+    fn sample(&self) -> Option<GpuSample> {
         let mut t = 0;
         let mut u = [0; 2];
         let mut m = Mem::default();
@@ -94,8 +153,8 @@ impl Nvidia {
             ..Default::default()
         };
         unsafe {
-            let temp = ((self.temp)(self.device, 0, &mut t) == 0).then_some(t);
-            let load = ((self.util)(self.device, &mut u) == 0).then_some(u[0]);
+            let temp = ((self.temp)(self.device, 0, &mut t) == 0).then_some(t as f64);
+            let load = ((self.util)(self.device, &mut u) == 0).then_some(u[0] as f64);
             let ram = if self.mem2.is_some_and(|f| f(self.device, &mut v) == 0) {
                 Some((v.used, v.total))
             } else if (self.mem)(self.device, &mut m) == 0 {
@@ -106,43 +165,140 @@ impl Nvidia {
             if temp.is_none() && load.is_none() && ram.is_none() {
                 return None;
             }
-            Some(
-                json!({"name":self.name,"usage":load,"temperature":temp,"used_mib":ram.map(|x|x.0.div_ceil(1048576)),"total_mib":ram.map(|x|x.1.div_ceil(1048576))}),
-            )
+            let clock = |kind| {
+                let f = self.clock_info?;
+                let mut val = 0;
+                (f(self.device, kind, &mut val) == 0).then_some(val as f64)
+            };
+            let power = self.power_usage.and_then(|f| {
+                let mut val = 0;
+                (f(self.device, &mut val) == 0).then_some(val as f64)
+            });
+            Some(GpuSample {
+                name: self.name.clone(),
+                identity: String::new(),
+                integrated: false,
+                usage: load,
+                temperature: temp,
+                used_mib: ram.map(|x| x.0.div_ceil(1048576)),
+                total_mib: ram.map(|x| x.1.div_ceil(1048576)),
+                core: clock(0),
+                vram: clock(2),
+                max_vram: self.max_vram,
+                power,
+                limit: self.limit,
+            })
         }
     }
 }
-pub fn sample(gpu: &Option<Nvidia>) -> Value {
-    if let Some(v) = gpu.as_ref().and_then(Nvidia::sample) {
-        return v;
+#[derive(Default)]
+pub struct Sampler {
+    card: Option<display::Card>,
+    scanned: Option<std::time::Instant>,
+    nvidia: Option<Nvidia>,
+    model: String,
+    intel: intel::Render,
+    amd_apu: bool,
+}
+impl Sampler {
+    fn refresh(&mut self) {
+        if self.scanned.is_some_and(|t| t.elapsed().as_secs() < 5) {
+            return;
+        }
+        let card = display::Card::detect();
+        let same = self.scanned.is_some() && self.card == card;
+        self.scanned = Some(std::time::Instant::now());
+        if same && (self.nvidia.is_some() || card.as_ref().is_some_and(|c| c.vendor != "0x10de")) {
+            return;
+        }
+        self.card = card;
+        self.intel = intel::Render::default();
+        self.nvidia = None;
+        if self.card.as_ref().is_none_or(|c| c.vendor == "0x10de") {
+            self.nvidia = Nvidia::open(self.card.as_ref().map_or("", |c| &c.bus));
+        }
+        self.amd_apu = self
+            .card
+            .as_ref()
+            .filter(|c| c.vendor == "0x1002")
+            .and_then(amd::integrated)
+            .unwrap_or(false);
+        self.model = self
+            .nvidia
+            .as_ref()
+            .map(|n| n.name.clone())
+            .or_else(|| self.card.as_ref().map(display::Card::model))
+            .unwrap_or_else(|| "GPU".into());
     }
-    if std::path::Path::new("/usr/bin/nvidia-smi").exists() {
-        if let Some(s) = command(&[
-            "1.5",
-            "/usr/bin/nvidia-smi",
-            "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
-            "--format=csv,noheader,nounits",
-        ]) {
-            let v: Vec<_> = s
-                .lines()
-                .next()
-                .unwrap_or("")
-                .split(',')
-                .map(str::trim)
-                .collect();
-            if v.len() == 5 {
-                let n = |i: usize| v[i].parse::<f64>().ok();
-                return json!({"name":v[0],"usage":n(1),"used_mib":n(2),"total_mib":n(3),"temperature":n(4)});
+    pub fn sample(&mut self) -> GpuSample {
+        self.refresh();
+        let mut sample = self.read_sample();
+        sample.identity = self
+            .card
+            .as_ref()
+            .map(|c| c.device.display().to_string())
+            .unwrap_or_else(|| sample.name.clone());
+        sample
+    }
+    fn read_sample(&mut self) -> GpuSample {
+        if let Some(sample) = self.nvidia.as_ref().and_then(Nvidia::sample) {
+            return sample;
+        }
+        if self.nvidia.is_some() {
+            self.nvidia = None;
+            self.scanned = None;
+        }
+        let Some(card) = self.card.as_ref() else {
+            return GpuSample {
+                name: self.model.clone(),
+                ..Default::default()
+            };
+        };
+        if card.vendor == "0x10de" && !card.bus.is_empty() {
+            if let Some(s) = command(&[
+                "1.5",
+                "/usr/bin/nvidia-smi",
+                "-i",
+                &card.bus,
+                "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
+                "--format=csv,noheader,nounits",
+            ]) {
+                let v: Vec<_> = s.split(',').map(str::trim).collect();
+                if v.len() == 5 {
+                    return GpuSample {
+                        name: v[0].into(),
+                        usage: v[1].parse().ok(),
+                        used_mib: v[2].parse().ok(),
+                        total_mib: v[3].parse().ok(),
+                        temperature: v[4].parse().ok(),
+                        ..Default::default()
+                    };
+                }
             }
         }
-    }
-    for dev in files("/sys/class/drm/card[0-9]*/device") {
-        if !dev.join("gpu_busy_percent").exists() {
-            continue;
+        if card.vendor == "0x1002" {
+            return amd::sample(card, &self.model, self.amd_apu);
         }
-        let temp = files(&format!("{}/hwmon/hwmon*/temp1_input", dev.display())).find_map(number);
-        let mib = |key: &str| number(dev.join(key)).map(|x| x as f64 / 1048576.);
-        return json!({"name":"AMD GPU","usage":number(dev.join("gpu_busy_percent")),"temperature":temp.map(|x|x as f64/1000.),"used_mib":mib("mem_info_vram_used"),"total_mib":mib("mem_info_vram_total")});
+        let intel = card.vendor == "0x8086";
+        let mib = |key: &str| number(card.device.join(key)).map(|x| x / 1048576);
+        let usage = number(card.device.join("gpu_busy_percent"))
+            .map(|x| x as f64)
+            .or_else(|| {
+                if intel {
+                    self.intel.usage(&card.path, &card.bus)
+                } else {
+                    None
+                }
+            });
+        GpuSample {
+            name: self.model.clone(),
+            usage,
+            integrated: intel && card.bus.ends_with(":00:02.0"),
+            temperature: card.temperature(),
+            core: if intel { card.frequency() } else { None },
+            used_mib: mib("mem_info_vram_used"),
+            total_mib: mib("mem_info_vram_total"),
+            ..Default::default()
+        }
     }
-    json!({"name":"GPU","usage":null,"temperature":null,"used_mib":null,"total_mib":null})
 }

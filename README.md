@@ -10,7 +10,7 @@ Monitor lateral para GNOME Shell 51 y 46 con modo compacto o expandido, anclado 
 
 ## Instalación rápida
 
-En **GNOME Shell 51**, el instalador compila Randy Monitor con Rust y Cargo. Instala ambos antes de ejecutar el script. La interfaz conserva su diseño en GJS. En **GNOME Shell 46**, el instalador conserva la interfaz y el lector Python de la versión anterior en `compat/gnome46`.
+En **GNOME Shell 51**, el instalador compila Randy Monitor con Rust y Cargo. Instala ambos antes de ejecutar el script. La interfaz conserva su diseño en GJS. En **GNOME Shell 46** se usa el mismo monitor si están instalados Rust, Cargo y GNU timeout. Sin esas herramientas se conserva el lector Python antiguo, con soporte limitado de GPU.
 
 [Mission Center Randy](https://github.com/Maxdesigna7x/Mission-Center-Randy) puede precargar las gráficas de CPU, RAM y GPU desde las últimas 60 muestras de la barra. Esta integración es opcional y funciona localmente. El archivo de sesión `$XDG_RUNTIME_DIR/randy-monitor-v1.json` se actualiza cada segundo con permisos 0600.
 
@@ -96,7 +96,9 @@ La lectura se actualiza aproximadamente cada segundo. Se mantiene un historial d
 
 El disco es el dispositivo físico que contiene `/`, incluida actividad de otras particiones del mismo dispositivo. Se resuelven particiones y capas LVM/device-mapper. Sistemas raíz especiales, ZFS o algunos Btrfs multidispositivo pueden necesitar adaptar la detección.
 
-En NVIDIA, el lector carga NVML una vez y consulta directamente el uso, la VRAM y la temperatura. Si NVML no está disponible o deja de devolver datos, prueba `nvidia-smi`. Para AMD mantiene la lectura por sysfs. Las métricas de GPU Intel no están implementadas. No se instalan ni cambian controladores desde este paquete.
+Randy Monitor comprueba la GPU cada cinco segundos. Prioriza el dispositivo principal de Wayland, después una salida activa y por último la GPU de arranque. Usa NVML o nvidia-smi por PCI, sensores AMDGPU y contadores de renderizado accesibles de Intel. Las lecturas dependen de los permisos y del controlador.
+
+La gráfica conserva la carga de la GPU del 0 al 100 %. En Intel integrada y APU Ryzen identificadas por el controlador, la barra indica RAM compartida. Las tarjetas dedicadas muestran la VRAM usada y total cuando el controlador la proporciona. Al cambiar de GPU, se descarta el historial gráfico anterior.
 
 ## Límite de frecuencia de CPU
 
@@ -155,7 +157,7 @@ resource-sidebar/
 
 La interfaz usa GJS, St, Clutter y Cairo. La tarjeta y su menú emergente se montan como actores independientes para conservar las dimensiones del panel. La zona de hover se detecta consultando el cursor y los rectángulos de las ventanas, sin crear otro actor. `Main.wm.addKeybinding` registra el atajo configurado en GSettings. Al deshabilitar se elimina el atajo, se desconectan señales y se liberan actores y temporizadores.
 
-En GNOME 51, `collector.py` sustituye su proceso por el ejecutable Rust mediante `execv`. En GNOME 46 se mantiene el proceso Python. El recolector lee `/proc/stat`, `/proc/meminfo`, `/proc/diskstats`, rutas de red, `/sys/class/net` y `/sys/class/hwmon`. Detecta el disco con `findmnt`/sysfs y consulta NVIDIA una vez por muestra mediante NVML y aplica un tiempo límite si usa el comando de respaldo. Emite JSON por líneas que GJS consume de forma asíncrona. Las métricas permanecen en el equipo. Al desactivar se termina el lector; si falla mientras está activo, los valores pasan a «Sin datos» y se reintenta con espera creciente hasta 30 s.
+En GNOME 51, `collector.py` sustituye su proceso por el ejecutable Rust mediante `execv`. En GNOME 46 se usa el mismo lanzamiento si se compiló el monitor. El recolector lee `/proc/stat`, `/proc/meminfo`, `/proc/diskstats`, rutas de red, `/sys/class/net` y `/sys/class/hwmon`. Detecta el disco con `findmnt`/sysfs y consulta NVIDIA una vez por muestra mediante NVML y aplica un tiempo límite si usa el comando de respaldo. Emite JSON por líneas que GJS consume de forma asíncrona. Las métricas permanecen en el equipo. Al desactivar se termina el lector; si falla mientras está activo, los valores pasan a «Sin datos» y se reintenta con espera creciente hasta 30 s.
 
 ## Personalizar
 

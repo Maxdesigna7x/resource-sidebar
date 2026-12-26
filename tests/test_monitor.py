@@ -24,6 +24,7 @@ class MonitorTest(unittest.TestCase):
             self.assertGreater(second['timestamp'], first['timestamp'])
             self.assertTrue(0 <= second['cpu']['usage'] <= 100)
             self.assertTrue(0 <= second['memory']['used'] <= second['memory']['total'])
-            self.assertEqual(set(second['gpu']), {'name','temperature','usage','used_mib','total_mib'})
+            self.assertTrue({'identity','name','integrated','temperature','usage','used_mib','total_mib','frequency_mhz'} <= second['gpu'].keys())
+            self.assertIsInstance(second['gpu']['integrated'], bool)
             self.assertEqual(set(second['disk']), {'devices','read','write'})
             self.assertEqual(set(second['network']), {'wifi','interface','down','up'})

@@ -24,6 +24,11 @@ const percent = n => valid(n) ? `${Math.round(n)}%` : '—';
 const temperature = n => valid(n) ? `${Math.round(n)} °C` : '— °C';
 const gib = n => valid(n) ? (n / 1073741824).toFixed(1) : '—';
 const vram = n => valid(n) ? (n / 1024).toFixed(1) : '—';
+function gpuMemory(g) {
+    if (g.integrated) return 'RAM compartida';
+    if (!valid(g.total_mib) || g.total_mib <= 0) return '—';
+    return `${vram(g.used_mib)} / ${vram(g.total_mib)} GiB`;
+}
 function rate(n) {
     if (!valid(n)) return '—';
     if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB/s`;
@@ -389,12 +394,18 @@ export default class ResourceSidebar extends Extension {
         const cpuUsage = valid(c.frequency_ghz)
             ? `${percent(c.usage)} / ${c.frequency_ghz.toFixed(1)} GHz`
             : percent(c.usage);
+        const gpu = this._rows.get('gpu');
+        const identity = g.identity ?? g.name;
+        if (gpu.identity !== identity) {
+            gpu.history = [];
+            gpu.identity = identity;
+        }
         const entries = {
             cpu: [cpuUsage, temperature(c.temperature), [c.usage]],
             memory: [`${gib(m.used)} / ${gib(m.total)} GiB`, percent(m.usage), [m.usage]],
             disk: [`R  ${rate(d.read)}`, `W  ${rate(d.write)}`, [d.read, d.write]],
             network: [`↑  ${rate(n.up)}`, `↓  ${rate(n.down)}`, [n.down, n.up]],
-            gpu: [`${vram(g.used_mib)} / ${vram(g.total_mib)} GiB`, `${percent(g.usage)}   ${temperature(g.temperature)}`, [g.usage]],
+            gpu: [gpuMemory(g), `${percent(g.usage)}   ${temperature(g.temperature)}`, [g.usage]],
         };
         this._rows.get('network').label.text = 'Wi-Fi';
         for (const [key, [primary, secondary, point]] of Object.entries(entries)) {

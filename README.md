@@ -12,7 +12,7 @@ Monitor lateral para GNOME Shell 51 y 46 con modo compacto o expandido, anclado 
 
 En **GNOME Shell 51**, el instalador compila Randy Monitor con Rust y Cargo. Instala ambos antes de ejecutar el script. La interfaz conserva su diseño en GJS. En **GNOME Shell 46** se usa el mismo monitor si están instalados Rust, Cargo y GNU timeout. Sin esas herramientas se conserva el lector Python antiguo, con soporte limitado de GPU.
 
-[Mission Center Randy](https://github.com/Maxdesigna7x/Mission-Center-Randy) puede precargar las gráficas de CPU, RAM y GPU desde las últimas 60 muestras de la barra. Esta integración es opcional y funciona localmente. El archivo de sesión `$XDG_RUNTIME_DIR/randy-monitor-v1.json` se actualiza cada segundo con permisos 0600.
+[Mission Center Zero](https://github.com/Maxdesigna7x/Mission-Center-Zero) puede leer el historial reciente de la barra y aprovechar los datos de uso de la GPU en modo Eco. Esta integración es opcional y funciona localmente. El archivo de sesión `$XDG_RUNTIME_DIR/randy-monitor-v1.json` se actualiza cada segundo con permisos 0600.
 
 La extensión original se probó en Zorin OS 18.1 con Wayland, y la versión 5 se verificó en una sesión X11 aislada de GNOME 46. En otras distribuciones conviene verificar los sensores. KDE, Xfce, Windows y macOS requieren portar la interfaz; no se instalan con este script.
 
